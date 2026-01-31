@@ -73,6 +73,7 @@ function App() {
   const pauseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastHoveredPosRef = useRef<{ col: number; row: number } | null>(null);
   const lastMousePosRef = useRef<{ x: number; y: number } | null>(null);
+  const isWaitingForRestartRef = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   // Load data on mount
@@ -127,25 +128,17 @@ function App() {
 
     const isAtEnd = currentDateIndex === data.dates.length - 1;
 
-    if (isAtEnd && isPlaying && autoLoop) {
+    if (isAtEnd && isPlaying && autoLoop && !isWaitingForRestartRef.current) {
       // Pause animation for 5 seconds before looping
+      isWaitingForRestartRef.current = true;
       setIsPlaying(false);
-
-      if (pauseTimeoutRef.current) {
-        clearTimeout(pauseTimeoutRef.current);
-      }
 
       pauseTimeoutRef.current = setTimeout(() => {
         setCurrentDateIndex(0);
         setIsPlaying(true);
+        isWaitingForRestartRef.current = false;
       }, 5000);
     }
-
-    return () => {
-      if (pauseTimeoutRef.current) {
-        clearTimeout(pauseTimeoutRef.current);
-      }
-    };
   }, [currentDateIndex, data, isPlaying, autoLoop]);
 
   // Animation loop using requestAnimationFrame
