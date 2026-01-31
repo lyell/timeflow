@@ -52,6 +52,13 @@ export async function loadSP500Data(): Promise<SP500Data> {
     });
   });
 
+  // Sort stocks by final cumulative % change (most negative to most positive)
+  stocks.sort((a, b) => {
+    const finalChangeA = a.cumulativePercentChanges[a.cumulativePercentChanges.length - 1];
+    const finalChangeB = b.cumulativePercentChanges[b.cumulativePercentChanges.length - 1];
+    return finalChangeA - finalChangeB;
+  });
+
   return {
     dates,
     stocks,

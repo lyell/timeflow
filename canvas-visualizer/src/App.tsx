@@ -9,6 +9,8 @@ import type { SP500Data, ColorTheme, CalculationType } from './types/sp500';
 import { theme } from './theme';
 
 function App() {
+  const GRID_COLS = 23;
+  const GRID_ROWS = 22;
   const [data, setData] = useState<SP500Data | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,10 +28,15 @@ function App() {
   const [colorTheme, setColorTheme] = useState<ColorTheme>('red-green');
   const [calculationType, setCalculationType] = useState<CalculationType>('cumulative');
 
+  // Hover state
+  const [tooltipContent, setTooltipContent] = useState<string>('');
+  const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
+
   // References for animation loop
   const frameCountRef = useRef(0);
   const animationFrameRef = useRef<number | null>(null);
   const resizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   // Load data on mount
   useEffect(() => {
@@ -108,10 +115,60 @@ function App() {
     return data.dates[currentDateIndex];
   }, [data, currentDateIndex]);
 
+  // Handle canvas mouse move for hover tooltips
+  const handleCanvasMouseMove = useCallback(
+    (e: React.MouseEvent<HTMLCanvasElement>) => {
+      if (!data || !canvasRef.current) {
+        setTooltipContent('');
+        return;
+      }
+
+      const rect = canvasRef.current.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      // Calculate which cell is hovered
+      const cellWidth = canvasDimensions.width / GRID_COLS;
+      const cellHeight = canvasDimensions.height / GRID_ROWS;
+
+      const col = Math.floor(x / cellWidth);
+      const row = Math.floor(y / cellHeight);
+
+      // Clamp to grid bounds
+      if (col < 0 || col >= GRID_COLS || row < 0 || row >= GRID_ROWS) {
+        setTooltipContent('');
+        return;
+      }
+
+      const stockIndex = row * GRID_COLS + col;
+
+      if (stockIndex < 0 || stockIndex >= data.stocks.length) {
+        setTooltipContent('');
+        return;
+      }
+
+      const stock = data.stocks[stockIndex];
+      const percentChanges =
+        calculationType === 'daily'
+          ? stock.dailyPercentChanges
+          : stock.cumulativePercentChanges;
+      const percentChange = percentChanges[currentDateIndex] || 0;
+
+      setTooltipContent(`${stock.ticker}\n${stock.name}\n${percentChange.toFixed(2)}%`);
+      setTooltipPos({ x: e.clientX, y: e.clientY });
+    },
+    [data, currentDateIndex, calculationType, canvasDimensions]
+  );
+
+  const handleCanvasMouseLeave = useCallback(() => {
+    setTooltipContent('');
+  }, []);
+
   // Draw function
   const drawFunction = useCallback(
     (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
       if (!data) return;
+      canvasRef.current = canvas;
       drawSP500Grid(ctx, canvas, data, currentDateIndex, colorTheme, calculationType);
     },
     [data, currentDateIndex, colorTheme, calculationType]
@@ -194,6 +251,8 @@ function App() {
           height={canvasDimensions.height}
           draw={drawFunction}
           className="sp500-canvas"
+          onMouseMove={handleCanvasMouseMove}
+          onMouseLeave={handleCanvasMouseLeave}
         />
 
         {/* Date overlay */}
@@ -212,6 +271,29 @@ function App() {
         >
           {currentDate}
         </Box>
+
+        {/* Hover tooltip */}
+        {tooltipContent && (
+          <Box
+            sx={{
+              position: 'fixed',
+              left: tooltipPos.x + 10,
+              top: tooltipPos.y + 10,
+              backgroundColor: 'rgba(0, 0, 0, 0.9)',
+              color: '#fff',
+              padding: '8px 12px',
+              borderRadius: '4px',
+              fontSize: '12px',
+              whiteSpace: 'pre-line',
+              pointerEvents: 'none',
+              zIndex: 1000,
+              fontFamily: 'monospace',
+              border: '1px solid rgba(255, 255, 255, 0.2)',
+            }}
+          >
+            {tooltipContent}
+          </Box>
+        )}
 
         {/* Control Panel */}
         <ControlPanel

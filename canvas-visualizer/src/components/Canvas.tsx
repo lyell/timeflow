@@ -5,9 +5,11 @@ export interface CanvasProps {
   height: number;
   draw: (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => void;
   className?: string;
+  onMouseMove?: (e: React.MouseEvent<HTMLCanvasElement>) => void;
+  onMouseLeave?: (e: React.MouseEvent<HTMLCanvasElement>) => void;
 }
 
-export const Canvas: React.FC<CanvasProps> = ({ width, height, draw, className }) => {
+export const Canvas: React.FC<CanvasProps> = ({ width, height, draw, className, onMouseMove, onMouseLeave }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -32,7 +34,9 @@ export const Canvas: React.FC<CanvasProps> = ({ width, height, draw, className }
     <canvas
       ref={canvasRef}
       className={className}
-      style={{ display: 'block', width: '100%', height: '100%' }}
+      style={{ display: 'block', width: '100%', height: '100%', cursor: 'crosshair' }}
+      onMouseMove={onMouseMove}
+      onMouseLeave={onMouseLeave}
     />
   );
 };
