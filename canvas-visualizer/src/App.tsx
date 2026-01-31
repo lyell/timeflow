@@ -33,12 +33,46 @@ function App() {
   const [tooltipContent, setTooltipContent] = useState<string>('');
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
 
+  // Calculate tooltip position with edge detection
+  const calculateTooltipPos = useCallback((mouseX: number, mouseY: number, _content: string) => {
+    const TOOLTIP_WIDTH = 160;
+    const TOOLTIP_HEIGHT = 70;
+    const OFFSET = 10;
+    const EDGE_MARGIN = 10;
+
+    let left = mouseX + OFFSET;
+    let top = mouseY + OFFSET;
+
+    // Check right edge
+    if (left + TOOLTIP_WIDTH + EDGE_MARGIN > window.innerWidth) {
+      left = mouseX - TOOLTIP_WIDTH - OFFSET;
+    }
+
+    // Check bottom edge
+    if (top + TOOLTIP_HEIGHT + EDGE_MARGIN > window.innerHeight) {
+      top = mouseY - TOOLTIP_HEIGHT - OFFSET;
+    }
+
+    // Ensure we don't go off the left edge
+    if (left < EDGE_MARGIN) {
+      left = EDGE_MARGIN;
+    }
+
+    // Ensure we don't go off the top edge
+    if (top < EDGE_MARGIN) {
+      top = EDGE_MARGIN;
+    }
+
+    return { x: left, y: top };
+  }, []);
+
   // References for animation loop
   const frameCountRef = useRef(0);
   const animationFrameRef = useRef<number | null>(null);
   const resizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pauseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastHoveredPosRef = useRef<{ col: number; row: number } | null>(null);
+  const lastMousePosRef = useRef<{ x: number; y: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   // Load data on mount
@@ -156,7 +190,7 @@ function App() {
 
   // Update tooltip when date changes (for stationary mouse)
   useEffect(() => {
-    if (!data || !lastHoveredPosRef.current || !tooltipContent) {
+    if (!data || !lastHoveredPosRef.current || !tooltipContent || !lastMousePosRef.current) {
       return;
     }
 
@@ -174,8 +208,11 @@ function App() {
         : stock.cumulativePercentChanges;
     const percentChange = percentChanges[currentDateIndex] || 0;
 
-    setTooltipContent(`${stock.ticker}\n${stock.name}\n${percentChange.toFixed(2)}%`);
-  }, [data, currentDateIndex, calculationType]);
+    const content = `${stock.ticker}\n${stock.name}\n${percentChange.toFixed(2)}%`;
+    setTooltipContent(content);
+    // Recalculate position in case we're near an edge
+    setTooltipPos(calculateTooltipPos(lastMousePosRef.current.x, lastMousePosRef.current.y, content));
+  }, [data, currentDateIndex, calculationType, calculateTooltipPos]);
 
   // Handle canvas mouse move for hover tooltips
   const handleCanvasMouseMove = useCallback(
@@ -214,6 +251,7 @@ function App() {
 
       // Store hovered position for tooltip updates
       lastHoveredPosRef.current = { col, row };
+      lastMousePosRef.current = { x: e.clientX, y: e.clientY };
 
       const stock = data.stocks[stockIndex];
       const percentChanges =
@@ -222,15 +260,17 @@ function App() {
           : stock.cumulativePercentChanges;
       const percentChange = percentChanges[currentDateIndex] || 0;
 
-      setTooltipContent(`${stock.ticker}\n${stock.name}\n${percentChange.toFixed(2)}%`);
-      setTooltipPos({ x: e.clientX, y: e.clientY });
+      const content = `${stock.ticker}\n${stock.name}\n${percentChange.toFixed(2)}%`;
+      setTooltipContent(content);
+      setTooltipPos(calculateTooltipPos(e.clientX, e.clientY, content));
     },
-    [data, currentDateIndex, calculationType, canvasDimensions]
+    [data, currentDateIndex, calculationType, canvasDimensions, calculateTooltipPos]
   );
 
   const handleCanvasMouseLeave = useCallback(() => {
     setTooltipContent('');
     lastHoveredPosRef.current = null;
+    lastMousePosRef.current = null;
   }, []);
 
   // Draw function
@@ -349,8 +389,8 @@ function App() {
           <Box
             sx={{
               position: 'fixed',
-              left: tooltipPos.x + 10,
-              top: tooltipPos.y + 10,
+              left: `${tooltipPos.x}px`,
+              top: `${tooltipPos.y}px`,
               backgroundColor: 'rgba(0, 0, 0, 0.9)',
               color: '#fff',
               padding: '8px 12px',
