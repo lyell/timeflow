@@ -1,221 +1,230 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
-import { CssBaseline, Box, Container, Typography, ButtonGroup, Button } from '@mui/material';
+import { CssBaseline, Box, CircularProgress } from '@mui/material';
 import { Canvas } from './components/Canvas';
-import { ControlPanel, type VisualizationControls } from './components/ControlPanel';
-import {
-  drawBarChart,
-  drawLineChart,
-  drawParticles,
-  drawScatterPlot,
-  type DataPoint,
-} from './visualizations/examples';
+import { ControlPanel, type SP500Controls } from './components/ControlPanel';
+import { drawSP500Grid } from './visualizations/sp500';
+import { loadSP500Data } from './utils/dataLoader';
+import type { SP500Data, ColorTheme, CalculationType } from './types/sp500';
 import { theme } from './theme';
 
-type VisualizationType = 'bar' | 'line' | 'particles' | 'scatter';
-
 function App() {
-  const [visualizationType, setVisualizationType] = useState<VisualizationType>('bar');
-  const [time, setTime] = useState(0);
-  const [controls, setControls] = useState<VisualizationControls>({
-    barCount: 8,
-    lineSmoothing: 0,
-    particleCount: 50,
-    animationSpeed: 1,
-    canvasWidth: 800,
-    canvasHeight: 500,
-    primaryColor: '#646cff',
-    secondaryColor: '#4a5ab8',
-    showGrid: false,
-    showLabels: true,
-    enableAnimation: true,
-    colorScheme: 'blue',
+  const [data, setData] = useState<SP500Data | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Canvas dimensions
+  const [canvasDimensions, setCanvasDimensions] = useState({
+    width: window.innerWidth,
+    height: window.innerHeight,
   });
 
-  // Generate data based on controls
-  const barData = useMemo(
-    () => Array.from({ length: controls.barCount || 8 }, () => Math.floor(Math.random() * 100) + 20),
-    [controls.barCount]
-  );
+  // Animation state
+  const [currentDateIndex, setCurrentDateIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [animationSpeed, setAnimationSpeed] = useState(1);
+  const [colorTheme, setColorTheme] = useState<ColorTheme>('red-green');
+  const [calculationType, setCalculationType] = useState<CalculationType>('cumulative');
 
-  const lineData = useMemo(
-    () => Array.from({ length: 12 }, () => Math.floor(Math.random() * 80) + 20),
-    []
-  );
+  // References for animation loop
+  const frameCountRef = useRef(0);
+  const animationFrameRef = useRef<number | null>(null);
+  const resizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const scatterData: DataPoint[] = useMemo(
-    () => Array.from({ length: 50 }, () => ({
-      x: Math.random() * 100,
-      y: Math.random() * 100,
-      value: Math.random() * 50 + 10,
-    })),
-    []
-  );
-
-  // Animation loop for particles
+  // Load data on mount
   useEffect(() => {
-    if (visualizationType !== 'particles' || !controls.enableAnimation) return;
-
-    const interval = setInterval(() => {
-      setTime(t => t + 16 * (controls.animationSpeed || 1));
-    }, 16);
-
-    return () => clearInterval(interval);
-  }, [visualizationType, controls.enableAnimation, controls.animationSpeed]);
-
-  const handleControlChange = useCallback((key: keyof VisualizationControls, value: any) => {
-    setControls(prev => ({ ...prev, [key]: value }));
+    (async () => {
+      try {
+        const loadedData = await loadSP500Data();
+        setData(loadedData);
+        setLoading(false);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load data');
+        setLoading(false);
+      }
+    })();
   }, []);
 
-  // Draw functions for each visualization type
-  const drawBar = useCallback((ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
-    drawBarChart(ctx, barData, canvas.width, canvas.height, {
-      primaryColor: controls.primaryColor,
-      secondaryColor: controls.secondaryColor,
-      showGrid: controls.showGrid,
-      showLabels: controls.showLabels,
-      colorScheme: controls.colorScheme,
-    });
-  }, [barData, controls]);
+  // Handle window resize with debouncing
+  useEffect(() => {
+    const handleResize = () => {
+      if (resizeTimeoutRef.current) {
+        clearTimeout(resizeTimeoutRef.current);
+      }
+      resizeTimeoutRef.current = setTimeout(() => {
+        setCanvasDimensions({
+          width: window.innerWidth,
+          height: window.innerHeight,
+        });
+      }, 150);
+    };
 
-  const drawLine = useCallback((ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
-    drawLineChart(ctx, lineData, canvas.width, canvas.height, {
-      primaryColor: controls.primaryColor,
-      showGrid: controls.showGrid,
-      showLabels: controls.showLabels,
-      colorScheme: controls.colorScheme,
-    });
-  }, [lineData, controls]);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      if (resizeTimeoutRef.current) {
+        clearTimeout(resizeTimeoutRef.current);
+      }
+    };
+  }, []);
 
-  const drawParticlesAnimated = useCallback((ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
-    // Clear with slight trail effect
-    ctx.fillStyle = 'rgba(10, 10, 20, 0.3)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    drawParticles(
-      ctx,
-      canvas.width,
-      canvas.height,
-      time,
-      controls.particleCount,
-      controls.colorScheme || 'rainbow'
-    );
-  }, [time, controls.particleCount, controls.colorScheme]);
-
-  const drawScatter = useCallback((ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
-    drawScatterPlot(ctx, scatterData, canvas.width, canvas.height, {
-      showGrid: controls.showGrid,
-      showLabels: controls.showLabels,
-    });
-  }, [scatterData, controls]);
-
-  const getDrawFunction = () => {
-    switch (visualizationType) {
-      case 'bar':
-        return drawBar;
-      case 'line':
-        return drawLine;
-      case 'particles':
-        return drawParticlesAnimated;
-      case 'scatter':
-        return drawScatter;
+  // Animation loop using requestAnimationFrame
+  useEffect(() => {
+    if (!isPlaying || !data) {
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+      return;
     }
-  };
+
+    const animate = () => {
+      frameCountRef.current++;
+
+      // Frame-skipping for speed control
+      // At 1x speed: ~1 date per second (60fps / 60 = 1 frame skip)
+      // At 2x speed: ~2 dates per second (60 / 30 = 2 frame skip)
+      const framesPerUpdate = Math.max(1, Math.floor(60 / (animationSpeed * 10)));
+
+      if (frameCountRef.current >= framesPerUpdate) {
+        frameCountRef.current = 0;
+        setCurrentDateIndex((prev) => (prev + 1) % data.dates.length);
+      }
+
+      animationFrameRef.current = requestAnimationFrame(animate);
+    };
+
+    animationFrameRef.current = requestAnimationFrame(animate);
+
+    return () => {
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+    };
+  }, [isPlaying, animationSpeed, data]);
+
+  // Get current date
+  const currentDate = useMemo(() => {
+    if (!data || currentDateIndex >= data.dates.length) return '';
+    return data.dates[currentDateIndex];
+  }, [data, currentDateIndex]);
+
+  // Draw function
+  const drawFunction = useCallback(
+    (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
+      if (!data) return;
+      drawSP500Grid(ctx, canvas, data, currentDateIndex, colorTheme, calculationType);
+    },
+    [data, currentDateIndex, colorTheme, calculationType]
+  );
+
+  // Handle control changes
+  const handleControlChange = useCallback((key: keyof SP500Controls, value: any) => {
+    switch (key) {
+      case 'colorTheme':
+        setColorTheme(value);
+        break;
+      case 'animationSpeed':
+        setAnimationSpeed(value);
+        break;
+      case 'isPlaying':
+        setIsPlaying(value);
+        break;
+      case 'calculationType':
+        setCalculationType(value);
+        break;
+    }
+  }, []);
+
+  if (loading) {
+    return (
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <Box
+          sx={{
+            width: '100vw',
+            height: '100vh',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            backgroundColor: '#0a0a14',
+          }}
+        >
+          <CircularProgress />
+        </Box>
+      </ThemeProvider>
+    );
+  }
+
+  if (error) {
+    return (
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        <Box
+          sx={{
+            width: '100vw',
+            height: '100vh',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            backgroundColor: '#0a0a14',
+            color: '#fff',
+            fontSize: '18px',
+          }}
+        >
+          Error: {error}
+        </Box>
+      </ThemeProvider>
+    );
+  }
 
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <Container maxWidth="xl" sx={{ py: 4 }}>
-        <Box sx={{ textAlign: 'center', mb: 4 }}>
-          <Typography
-            variant="h2"
-            component="h1"
-            gutterBottom
-            sx={{
-              background: 'linear-gradient(135deg, #646cff 0%, #747bff 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              backgroundClip: 'text',
-              fontWeight: 700,
-            }}
-          >
-            Canvas Visualizer
-          </Typography>
-          <Typography variant="h6" color="text.secondary" gutterBottom>
-            Interactive data visualizations using the Canvas API
-          </Typography>
+      <Box
+        sx={{
+          width: '100vw',
+          height: '100vh',
+          overflow: 'hidden',
+          backgroundColor: '#0a0a14',
+          position: 'relative',
+        }}
+      >
+        <Canvas
+          width={canvasDimensions.width}
+          height={canvasDimensions.height}
+          draw={drawFunction}
+          className="sp500-canvas"
+        />
 
-          <ButtonGroup variant="outlined" sx={{ mt: 3 }}>
-            <Button
-              onClick={() => setVisualizationType('bar')}
-              variant={visualizationType === 'bar' ? 'contained' : 'outlined'}
-            >
-              Bar Chart
-            </Button>
-            <Button
-              onClick={() => setVisualizationType('line')}
-              variant={visualizationType === 'line' ? 'contained' : 'outlined'}
-            >
-              Line Chart
-            </Button>
-            <Button
-              onClick={() => setVisualizationType('scatter')}
-              variant={visualizationType === 'scatter' ? 'contained' : 'outlined'}
-            >
-              Scatter Plot
-            </Button>
-            <Button
-              onClick={() => setVisualizationType('particles')}
-              variant={visualizationType === 'particles' ? 'contained' : 'outlined'}
-            >
-              Particles
-            </Button>
-          </ButtonGroup>
-        </Box>
-
+        {/* Date overlay */}
         <Box
           sx={{
-            display: 'flex',
-            gap: 3,
-            flexDirection: { xs: 'column', md: 'row' },
-            alignItems: 'flex-start',
+            position: 'absolute',
+            top: 20,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            color: '#fff',
+            fontSize: '32px',
+            fontWeight: 300,
+            textShadow: '0 2px 8px rgba(0,0,0,0.5)',
+            pointerEvents: 'none',
           }}
         >
-          <ControlPanel
-            controls={controls}
-            onControlChange={handleControlChange}
-            visualizationType={visualizationType}
-          />
-
-          <Box sx={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
-            <Canvas
-              width={controls.canvasWidth || 800}
-              height={controls.canvasHeight || 500}
-              draw={getDrawFunction()}
-              className="main-canvas"
-            />
-          </Box>
+          {currentDate}
         </Box>
 
-        <Box sx={{ mt: 4, textAlign: 'center' }}>
-          <Typography variant="h6" gutterBottom color="primary">
-            About this visualization
-          </Typography>
-          <Typography variant="body1" color="text.secondary">
-            {visualizationType === 'bar' && (
-              'Bar chart with customizable colors and grid. Adjust the bar count and color scheme using the controls.'
-            )}
-            {visualizationType === 'line' && (
-              'Line chart with data points and optional grid lines. Perfect for showing trends over time.'
-            )}
-            {visualizationType === 'scatter' && (
-              'Scatter plot showing data point relationships. Point size represents value magnitude.'
-            )}
-            {visualizationType === 'particles' && (
-              'Animated particle system. Adjust particle count, speed, and colors to create unique animations.'
-            )}
-          </Typography>
-        </Box>
-      </Container>
+        {/* Control Panel */}
+        <ControlPanel
+          controls={{
+            colorTheme,
+            animationSpeed,
+            isPlaying,
+            calculationType,
+            currentDate,
+          }}
+          onControlChange={handleControlChange}
+        />
+      </Box>
     </ThemeProvider>
   );
 }

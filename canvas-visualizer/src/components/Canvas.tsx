@@ -32,7 +32,7 @@ export const Canvas: React.FC<CanvasProps> = ({ width, height, draw, className }
     <canvas
       ref={canvasRef}
       className={className}
-      style={{ border: '1px solid #ccc', borderRadius: '8px' }}
+      style={{ display: 'block', width: '100%', height: '100%' }}
     />
   );
 };
