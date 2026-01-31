@@ -20,6 +20,8 @@ export interface SP500Controls {
   isPlaying: boolean;
   calculationType: CalculationType;
   currentDate?: string;
+  autoLoop?: boolean;
+  onRestart?: () => void;
 }
 
 interface ControlPanelProps {
@@ -77,7 +79,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         </Box>
       )}
 
-      {/* Play/Pause Control */}
+      {/* Play/Pause and Restart Controls */}
       <Box sx={{ mb: 3, display: 'flex', gap: 1 }}>
         <Button
           variant={controls.isPlaying ? 'contained' : 'outlined'}
@@ -86,6 +88,27 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           sx={{ flex: 1 }}
         >
           {controls.isPlaying ? 'Pause' : 'Play'}
+        </Button>
+        <Button
+          variant="outlined"
+          size="small"
+          onClick={() => controls.onRestart?.()}
+          sx={{ flex: 0.8 }}
+        >
+          Restart
+        </Button>
+      </Box>
+
+      {/* Auto-loop Toggle */}
+      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Typography variant="subtitle2">Auto-loop</Typography>
+        <Button
+          variant={controls.autoLoop ? 'contained' : 'outlined'}
+          size="small"
+          onClick={() => onControlChange('autoLoop', !controls.autoLoop)}
+          sx={{ minWidth: '80px' }}
+        >
+          {controls.autoLoop ? 'On' : 'Off'}
         </Button>
       </Box>
 

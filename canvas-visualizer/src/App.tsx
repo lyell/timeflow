@@ -27,6 +27,7 @@ function App() {
   const [animationSpeed, setAnimationSpeed] = useState(1);
   const [colorTheme, setColorTheme] = useState<ColorTheme>('red-green');
   const [calculationType, setCalculationType] = useState<CalculationType>('cumulative');
+  const [autoLoop, setAutoLoop] = useState(true);
 
   // Hover state
   const [tooltipContent, setTooltipContent] = useState<string>('');
@@ -77,14 +78,23 @@ function App() {
     };
   }, []);
 
+  // Restart handler
+  const handleRestart = useCallback(() => {
+    setCurrentDateIndex(0);
+    setIsPlaying(true);
+    if (pauseTimeoutRef.current) {
+      clearTimeout(pauseTimeoutRef.current);
+    }
+  }, []);
+
   // Check if we've reached the end and need to pause
   useEffect(() => {
     if (!data) return;
 
     const isAtEnd = currentDateIndex === data.dates.length - 1;
 
-    if (isAtEnd && isPlaying) {
-      // Pause animation for 5 seconds
+    if (isAtEnd && isPlaying && autoLoop) {
+      // Pause animation for 5 seconds before looping
       setIsPlaying(false);
 
       if (pauseTimeoutRef.current) {
@@ -102,7 +112,7 @@ function App() {
         clearTimeout(pauseTimeoutRef.current);
       }
     };
-  }, [currentDateIndex, data, isPlaying]);
+  }, [currentDateIndex, data, isPlaying, autoLoop]);
 
   // Animation loop using requestAnimationFrame
   useEffect(() => {
@@ -248,6 +258,9 @@ function App() {
       case 'calculationType':
         setCalculationType(value);
         break;
+      case 'autoLoop':
+        setAutoLoop(value);
+        break;
     }
   }, []);
 
@@ -362,6 +375,8 @@ function App() {
             isPlaying,
             calculationType,
             currentDate,
+            autoLoop,
+            onRestart: handleRestart,
           }}
           onControlChange={handleControlChange}
         />
