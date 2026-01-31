@@ -36,6 +36,8 @@ function App() {
   const frameCountRef = useRef(0);
   const animationFrameRef = useRef<number | null>(null);
   const resizeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pauseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastHoveredPosRef = useRef<{ col: number; row: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   // Load data on mount
@@ -74,6 +76,33 @@ function App() {
       }
     };
   }, []);
+
+  // Check if we've reached the end and need to pause
+  useEffect(() => {
+    if (!data) return;
+
+    const isAtEnd = currentDateIndex === data.dates.length - 1;
+
+    if (isAtEnd && isPlaying) {
+      // Pause animation for 5 seconds
+      setIsPlaying(false);
+
+      if (pauseTimeoutRef.current) {
+        clearTimeout(pauseTimeoutRef.current);
+      }
+
+      pauseTimeoutRef.current = setTimeout(() => {
+        setCurrentDateIndex(0);
+        setIsPlaying(true);
+      }, 5000);
+    }
+
+    return () => {
+      if (pauseTimeoutRef.current) {
+        clearTimeout(pauseTimeoutRef.current);
+      }
+    };
+  }, [currentDateIndex, data, isPlaying]);
 
   // Animation loop using requestAnimationFrame
   useEffect(() => {
@@ -115,11 +144,35 @@ function App() {
     return data.dates[currentDateIndex];
   }, [data, currentDateIndex]);
 
+  // Update tooltip when date changes (for stationary mouse)
+  useEffect(() => {
+    if (!data || !lastHoveredPosRef.current || !tooltipContent) {
+      return;
+    }
+
+    const { col, row } = lastHoveredPosRef.current;
+    const stockIndex = row * GRID_COLS + col;
+
+    if (stockIndex < 0 || stockIndex >= data.stocks.length) {
+      return;
+    }
+
+    const stock = data.stocks[stockIndex];
+    const percentChanges =
+      calculationType === 'daily'
+        ? stock.dailyPercentChanges
+        : stock.cumulativePercentChanges;
+    const percentChange = percentChanges[currentDateIndex] || 0;
+
+    setTooltipContent(`${stock.ticker}\n${stock.name}\n${percentChange.toFixed(2)}%`);
+  }, [data, currentDateIndex, calculationType]);
+
   // Handle canvas mouse move for hover tooltips
   const handleCanvasMouseMove = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
       if (!data || !canvasRef.current) {
         setTooltipContent('');
+        lastHoveredPosRef.current = null;
         return;
       }
 
@@ -137,6 +190,7 @@ function App() {
       // Clamp to grid bounds
       if (col < 0 || col >= GRID_COLS || row < 0 || row >= GRID_ROWS) {
         setTooltipContent('');
+        lastHoveredPosRef.current = null;
         return;
       }
 
@@ -144,8 +198,12 @@ function App() {
 
       if (stockIndex < 0 || stockIndex >= data.stocks.length) {
         setTooltipContent('');
+        lastHoveredPosRef.current = null;
         return;
       }
+
+      // Store hovered position for tooltip updates
+      lastHoveredPosRef.current = { col, row };
 
       const stock = data.stocks[stockIndex];
       const percentChanges =
@@ -162,6 +220,7 @@ function App() {
 
   const handleCanvasMouseLeave = useCallback(() => {
     setTooltipContent('');
+    lastHoveredPosRef.current = null;
   }, []);
 
   // Draw function

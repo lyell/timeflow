@@ -52,11 +52,12 @@ export async function loadSP500Data(): Promise<SP500Data> {
     });
   });
 
-  // Sort stocks by final cumulative % change (most negative to most positive)
+  // Sort stocks by final cumulative % change (most positive to most negative)
+  // This puts green (positive) stocks at the top and red (negative) at the bottom
   stocks.sort((a, b) => {
     const finalChangeA = a.cumulativePercentChanges[a.cumulativePercentChanges.length - 1];
     const finalChangeB = b.cumulativePercentChanges[b.cumulativePercentChanges.length - 1];
-    return finalChangeA - finalChangeB;
+    return finalChangeB - finalChangeA; // Reversed: best to worst
   });
 
   return {
