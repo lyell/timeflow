@@ -21,12 +21,16 @@ export interface SP500Controls {
   calculationType: CalculationType;
   currentDate?: string;
   autoLoop?: boolean;
+  autoReverse?: boolean;
+  smoothing?: boolean;
   onRestart?: () => void;
 }
 
 interface ControlPanelProps {
   controls: SP500Controls;
   onControlChange: (key: keyof SP500Controls, value: any) => void;
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
 }
 
 const COLOR_THEMES: ColorTheme[] = ['red-green', 'blue-yellow', 'purple-cyan', 'monochrome'];
@@ -34,6 +38,8 @@ const COLOR_THEMES: ColorTheme[] = ['red-green', 'blue-yellow', 'purple-cyan', '
 export const ControlPanel: React.FC<ControlPanelProps> = ({
   controls,
   onControlChange,
+  collapsed = false,
+  onCollapsedChange,
 }) => {
   const handleSelectChange =
     (key: keyof SP500Controls) => (event: SelectChangeEvent) => {
@@ -50,8 +56,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
     <Paper
       elevation={3}
       sx={{
-        p: 3,
-        maxWidth: 320,
+        p: collapsed ? 1 : 3,
+        maxWidth: collapsed ? 60 : 320,
         width: '100%',
         position: 'fixed',
         bottom: 20,
@@ -61,17 +67,38 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         zIndex: 100,
       }}
     >
-      <Typography variant="h6" gutterBottom>
-        S&P 500 Visualization
-      </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Market in Motion
-      </Typography>
+      {/* Header with collapse/expand button */}
+      <Box sx={{ display: 'flex', justifyContent: collapsed ? 'center' : 'space-between', alignItems: 'center', mb: collapsed ? 0 : 2 }}>
+        {!collapsed && (
+          <Box>
+            <Typography variant="h6" gutterBottom sx={{ mb: 0 }}>
+              S&P 500 Visualization
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              Market in Motion
+            </Typography>
+          </Box>
+        )}
+        <Button
+          size="small"
+          onClick={() => onCollapsedChange?.(!collapsed)}
+          sx={{
+            minWidth: 0,
+            p: 0.5,
+            color: 'primary.main',
+          }}
+          title={collapsed ? 'Expand' : 'Collapse'}
+        >
+          {collapsed ? '▶' : '◀'}
+        </Button>
+      </Box>
 
-      <Divider sx={{ my: 2 }} />
+      {!collapsed && <Divider sx={{ my: 2 }} />}
 
-      {/* Current Date Display */}
-      {controls.currentDate && (
+      {!collapsed && (
+        <>
+          {/* Current Date Display */}
+          {controls.currentDate && (
         <Box sx={{ mb: 2 }}>
           <Typography variant="caption" color="primary">
             Date: {controls.currentDate}
@@ -109,6 +136,34 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           sx={{ minWidth: '80px' }}
         >
           {controls.autoLoop ? 'On' : 'Off'}
+        </Button>
+      </Box>
+
+      {/* Auto-reverse Toggle */}
+      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Typography variant="subtitle2" sx={{ fontSize: '0.85rem' }}>Reverse</Typography>
+        <Button
+          variant={controls.autoReverse ? 'contained' : 'outlined'}
+          size="small"
+          onClick={() => onControlChange('autoReverse', !controls.autoReverse)}
+          sx={{ minWidth: '80px' }}
+          disabled={!controls.autoLoop}
+          title={!controls.autoLoop ? 'Enable Auto-loop first' : ''}
+        >
+          {controls.autoReverse ? 'On' : 'Off'}
+        </Button>
+      </Box>
+
+      {/* Smoothing Toggle */}
+      <Box sx={{ mb: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Typography variant="subtitle2">Smoothing</Typography>
+        <Button
+          variant={controls.smoothing ? 'contained' : 'outlined'}
+          size="small"
+          onClick={() => onControlChange('smoothing', !controls.smoothing)}
+          sx={{ minWidth: '80px' }}
+        >
+          {controls.smoothing ? 'On' : 'Off'}
         </Button>
       </Box>
 
@@ -193,7 +248,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
               sx={{
                 width: 12,
                 height: 12,
-                backgroundColor: 'hsl(0, 0%, 40%)',
+                backgroundColor: 'hsl(0, 0%, 55%)',
                 borderRadius: '2px',
               }}
             />
@@ -212,6 +267,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           </Box>
         </Box>
       </Box>
+        </>
+      )}
     </Paper>
   );
 };

@@ -4,6 +4,18 @@ import type {
   ProcessedStockData,
 } from '../types/sp500';
 
+// Calculate moving average of an array
+function calculateMovingAverage(values: number[], windowSize: number): number[] {
+  const smoothed: number[] = [];
+  for (let i = 0; i < values.length; i++) {
+    const start = Math.max(0, i - windowSize + 1);
+    const window = values.slice(start, i + 1);
+    const avg = window.reduce((sum, val) => sum + val, 0) / window.length;
+    smoothed.push(avg);
+  }
+  return smoothed;
+}
+
 export async function loadSP500Data(): Promise<SP500Data> {
   // Fetch JSON from public folder
   const response = await fetch('/sp500_1year.json');
@@ -43,12 +55,31 @@ export async function loadSP500Data(): Promise<SP500Data> {
       return ((record.close - firstClose) / firstClose) * 100;
     });
 
+    // Pad arrays to match dates length if stock has fewer records
+    // This handles stocks with missing recent data by freezing at the last known value
+    const datesToAdd = dates.length - records.length;
+    if (datesToAdd > 0) {
+      const lastDaily = dailyPercentChanges[dailyPercentChanges.length - 1];
+      const lastCumulative = cumulativePercentChanges[cumulativePercentChanges.length - 1];
+
+      for (let i = 0; i < datesToAdd; i++) {
+        dailyPercentChanges.push(lastDaily);
+        cumulativePercentChanges.push(lastCumulative);
+      }
+    }
+
+    // Calculate smoothed versions using 5-day moving average
+    const dailyPercentChangesSmoothed = calculateMovingAverage(dailyPercentChanges, 5);
+    const cumulativePercentChangesSmoothed = calculateMovingAverage(cumulativePercentChanges, 5);
+
     stocks.push({
       ticker,
       name: stockData.name,
       sector: stockData.sector,
       dailyPercentChanges,
       cumulativePercentChanges,
+      dailyPercentChangesSmoothed,
+      cumulativePercentChangesSmoothed,
     });
   });
 

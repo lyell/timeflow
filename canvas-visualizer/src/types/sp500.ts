@@ -31,6 +31,8 @@ export interface ProcessedStockData {
   sector: string;
   dailyPercentChanges: number[];
   cumulativePercentChanges: number[];
+  dailyPercentChangesSmoothed: number[];
+  cumulativePercentChangesSmoothed: number[];
 }
 
 export interface SP500Data {

@@ -34,9 +34,9 @@ export function getColorForPercent(
   percentChange: number,
   theme: ColorTheme
 ): string {
-  // Gray zone for near-zero changes
+  // Gray zone for near-zero changes - use lighter gray that blends with gradient
   if (Math.abs(percentChange) < GRAY_ZONE_THRESHOLD) {
-    return 'hsl(0, 0%, 40%)';
+    return 'hsl(0, 0%, 78%)';
   }
 
   // Clamp to ±PERCENT_CLAMP range

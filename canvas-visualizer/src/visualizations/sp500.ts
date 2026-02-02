@@ -10,7 +10,8 @@ export function drawSP500Grid(
   data: SP500Data,
   dateIndex: number,
   colorTheme: ColorTheme,
-  calculationType: CalculationType
+  calculationType: CalculationType,
+  smoothing: boolean = false
 ): void {
   const cellWidth = canvas.width / GRID_COLS;
   const cellHeight = canvas.height / GRID_ROWS;
@@ -19,13 +20,31 @@ export function drawSP500Grid(
   ctx.fillStyle = '#0a0a14';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+  // Get sorted stocks - sort by final smoothed value if smoothing is on
+  let stocksToRender = data.stocks;
+  if (smoothing) {
+    stocksToRender = [...data.stocks].sort((a, b) => {
+      const finalChangeA = a.cumulativePercentChangesSmoothed[a.cumulativePercentChangesSmoothed.length - 1];
+      const finalChangeB = b.cumulativePercentChangesSmoothed[b.cumulativePercentChangesSmoothed.length - 1];
+      return finalChangeB - finalChangeA; // Best to worst
+    });
+  }
+
   // Draw each stock cell
-  data.stocks.forEach((stock, index) => {
-    // Get the appropriate % change based on calculation type
-    const percentChanges =
-      calculationType === 'daily'
-        ? stock.dailyPercentChanges
-        : stock.cumulativePercentChanges;
+  stocksToRender.forEach((stock, index) => {
+    // Get the appropriate % change based on calculation type and smoothing
+    let percentChanges;
+    if (smoothing) {
+      percentChanges =
+        calculationType === 'daily'
+          ? stock.dailyPercentChangesSmoothed
+          : stock.cumulativePercentChangesSmoothed;
+    } else {
+      percentChanges =
+        calculationType === 'daily'
+          ? stock.dailyPercentChanges
+          : stock.cumulativePercentChanges;
+    }
 
     const percentChange = percentChanges[dateIndex] || 0;
     const color = getColorForPercent(percentChange, colorTheme);

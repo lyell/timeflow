@@ -28,6 +28,10 @@ function App() {
   const [colorTheme, setColorTheme] = useState<ColorTheme>('red-green');
   const [calculationType, setCalculationType] = useState<CalculationType>('cumulative');
   const [autoLoop, setAutoLoop] = useState(true);
+  const [autoReverse, setAutoReverse] = useState(false);
+  const [animationDirection, setAnimationDirection] = useState<'forward' | 'backward'>('forward');
+  const [smoothing, setSmoothing] = useState(true);
+  const [controlPanelCollapsed, setControlPanelCollapsed] = useState(false);
 
   // Hover state
   const [tooltipContent, setTooltipContent] = useState<string>('');
@@ -127,6 +131,7 @@ function App() {
     if (!data) return;
 
     const isAtEnd = currentDateIndex === data.dates.length - 1;
+    const isAtStart = currentDateIndex === 0;
 
     if (isAtEnd && isPlaying && autoLoop && !isWaitingForRestartRef.current) {
       // Pause animation for 5 seconds before looping
@@ -134,12 +139,32 @@ function App() {
       setIsPlaying(false);
 
       pauseTimeoutRef.current = setTimeout(() => {
-        setCurrentDateIndex(0);
+        if (autoReverse) {
+          // Reverse direction instead of jumping to start
+          setAnimationDirection('backward');
+        } else {
+          // Jump back to start
+          setCurrentDateIndex(0);
+        }
         setIsPlaying(true);
         isWaitingForRestartRef.current = false;
       }, 5000);
+    } else if (isAtStart && isPlaying && animationDirection === 'backward' && autoLoop && !isWaitingForRestartRef.current) {
+      // Reached the start while going backward, reverse to forward
+      isWaitingForRestartRef.current = true;
+      setIsPlaying(false);
+
+      pauseTimeoutRef.current = setTimeout(() => {
+        setAnimationDirection('forward');
+        setIsPlaying(true);
+        isWaitingForRestartRef.current = false;
+      }, 5000);
+    } else if (!autoLoop && isWaitingForRestartRef.current && pauseTimeoutRef.current) {
+      // If auto-loop was toggled off while waiting to restart, cancel the timeout
+      clearTimeout(pauseTimeoutRef.current);
+      isWaitingForRestartRef.current = false;
     }
-  }, [currentDateIndex, data, isPlaying, autoLoop]);
+  }, [currentDateIndex, data, isPlaying, autoLoop, autoReverse, animationDirection]);
 
   // Animation loop using requestAnimationFrame
   useEffect(() => {
@@ -160,7 +185,23 @@ function App() {
 
       if (frameCountRef.current >= framesPerUpdate) {
         frameCountRef.current = 0;
-        setCurrentDateIndex((prev) => (prev + 1) % data.dates.length);
+        setCurrentDateIndex((prev) => {
+          if (animationDirection === 'backward') {
+            const next = prev - 1;
+            // Clamp to 0, don't go below
+            if (next < 0) {
+              return prev;
+            }
+            return next;
+          } else {
+            const next = prev + 1;
+            // Clamp to last valid index, don't go beyond
+            if (next >= data.dates.length) {
+              return prev;
+            }
+            return next;
+          }
+        });
       }
 
       animationFrameRef.current = requestAnimationFrame(animate);
@@ -173,7 +214,7 @@ function App() {
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [isPlaying, animationSpeed, data]);
+  }, [isPlaying, animationSpeed, data, animationDirection]);
 
   // Get current date
   const currentDate = useMemo(() => {
@@ -271,9 +312,9 @@ function App() {
     (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
       if (!data) return;
       canvasRef.current = canvas;
-      drawSP500Grid(ctx, canvas, data, currentDateIndex, colorTheme, calculationType);
+      drawSP500Grid(ctx, canvas, data, currentDateIndex, colorTheme, calculationType, smoothing);
     },
-    [data, currentDateIndex, colorTheme, calculationType]
+    [data, currentDateIndex, colorTheme, calculationType, smoothing]
   );
 
   // Handle control changes
@@ -293,6 +334,12 @@ function App() {
         break;
       case 'autoLoop':
         setAutoLoop(value);
+        break;
+      case 'autoReverse':
+        setAutoReverse(value);
+        break;
+      case 'smoothing':
+        setSmoothing(value);
         break;
     }
   }, []);
@@ -409,9 +456,13 @@ function App() {
             calculationType,
             currentDate,
             autoLoop,
+            autoReverse,
+            smoothing,
             onRestart: handleRestart,
           }}
           onControlChange={handleControlChange}
+          collapsed={controlPanelCollapsed}
+          onCollapsedChange={setControlPanelCollapsed}
         />
       </Box>
     </ThemeProvider>
